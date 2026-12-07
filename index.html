@@ -605,6 +605,7 @@
         <h3>끝났을 때</h3>
         <div class="group">
           <div class="opt"><div class="lbl">알림 소리<small>진동은 항상 함께 울려요</small></div><button class="toggle" id="tSound" aria-label="알림 소리"></button></div>
+          <div class="opt web-only"><div class="lbl">컴퓨터 알림으로 받기<small id="tSysState">타이머가 끝나면 윈도우·맥 알림으로 알려줘요</small></div><button class="toggle" id="tSys" aria-label="컴퓨터 알림으로 받기"></button></div>
           <div class="opt app-only"><div class="lbl">앱이 꺼져도 알림<small id="tBgState">앱을 닫아도 시간이 되면 알림으로 울려요</small></div><button class="toggle" id="tBg" aria-label="앱이 꺼져도 알림"></button></div>
         </div>
         <h3>집중 타이머</h3>
@@ -659,7 +660,7 @@ let prefs = {
   order: ['media', 'calendar', 'weather'],
   apps: [],
   sw: { fmt: 'hms', lap: 60, c1: 'auto', c2: 'auto' },
-  timer: { lap: 0, c1: 'auto', c2: 'auto', sound: true, fill: false, mode: 'h', f1: 'auto', f2: 'auto', last: 300, bg: null },
+  timer: { lap: 0, c1: 'auto', c2: 'auto', sound: true, fill: false, mode: 'h', f1: 'auto', f2: 'auto', last: 300, bg: null, sys: false },
   hideNotifs: false
 };
 try {
@@ -1170,6 +1171,8 @@ function applyNight() {
 /* ---------- 앱 연동: 배터리, 알림 아이콘, 미디어 ---------- */
 $('batt').hidden = !IS_APP;
 document.querySelectorAll('.app-only').forEach(el => el.hidden = !IS_APP);
+// 브라우저(컴퓨터)에서만 보이는 설정. 알림을 지원하지 않는 브라우저면 숨김
+document.querySelectorAll('.web-only').forEach(el => el.hidden = IS_APP || !('Notification' in window));
 
 window.nativeBattery = (level, charging) => {
   $('battPct').textContent = (charging ? '⚡' : '') + level + '%';
@@ -1652,14 +1655,14 @@ $('tMain').onclick = () => {
   if (t.state === 'idle' && t.dur > 0) { t.state = 'run'; t.endAt = Date.now() + t.dur; }
   else if (t.state === 'run') { t.left = Math.max(0, t.endAt - Date.now()); t.state = 'pause'; }
   else if (t.state === 'pause') { t.endAt = Date.now() + t.left; t.state = 'run'; }
-  else if (t.state === 'done') { stopAlarm(); t.state = 'idle'; }
+  else if (t.state === 'done') { stopAlarm(); closeSysNotif(); t.state = 'idle'; }
   saveTools(); renderTm(); syncNativeAlarm();
   if (t.state === 'run' && IS_APP && prefs.timer.bg === null) askBackground();   // 처음 시작할 때 한 번만 물어봄
 };
 $('tReset').onclick = () => {
   const t = tools.tm;
   if (t.state === 'idle') { setDuration(0); return; }
-  stopAlarm(); t.state = 'idle'; saveTools(); renderTm(); syncNativeAlarm();
+  stopAlarm(); closeSysNotif(); t.state = 'idle'; saveTools(); renderTm(); syncNativeAlarm();
 };
 
 /* --- 알림 (소리 + 진동) --- */
@@ -1683,6 +1686,7 @@ function beep() {
 function startAlarm() {
   stopAlarm();
   if (page !== 0) goPage(0);
+  showSysNotif();
   let n = 0;
   const ring = () => {
     if (prefs.timer.sound) beep();
@@ -1696,8 +1700,51 @@ function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; }
 
 function renderTools() { renderSw(); renderTm(); }
 
+/* --- 브라우저(윈도우·맥): 시스템 알림 --- */
+let sysNotif = null;
+const sysAllowed = () => !IS_APP && 'Notification' in window && Notification.permission === 'granted';
+function showSysNotif() {
+  if (!prefs.timer.sys || !sysAllowed()) return;
+  try {
+    sysNotif = new Notification('타이머', {
+      body: '시간이 다 됐어요', tag: 'desk-clock-timer', renotify: true,
+      requireInteraction: true, icon: 'icon-192.png'
+    });
+    sysNotif.onclick = () => { window.focus(); sysNotif.close(); };
+  } catch (e) {}
+}
+function closeSysNotif() { if (sysNotif) { sysNotif.close(); sysNotif = null; } }
+
+// 다른 탭을 보고 있으면 브라우저가 페이지 시계를 늦추기 때문에,
+// 끝나는 시각은 따로 도는 작업자(Worker)가 재서 정확히 깨워 줌
+let tmWorker = null;
+function syncWebTimer() {
+  if (IS_APP || !window.Worker) return;
+  try {
+    if (!tmWorker) {
+      const src = 'let id=null;onmessage=e=>{clearTimeout(id);if(e.data>0)id=setTimeout(()=>postMessage(1),e.data)}';
+      tmWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      tmWorker.onmessage = () => renderTools();
+    }
+    const t = tools.tm;
+    tmWorker.postMessage(t.state === 'run' ? Math.max(1, t.endAt - Date.now()) : 0);
+  } catch (e) {}
+}
+$('tSys').onclick = async () => {
+  if (prefs.timer.sys) { prefs.timer.sys = false; savePrefs(); renderToolOpts(); return; }
+  if (Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (e) {}
+  }
+  prefs.timer.sys = Notification.permission === 'granted';
+  savePrefs(); renderToolOpts();
+  if (prefs.timer.sys) {      // 잘 뜨는지 바로 보여줌
+    try { new Notification('타이머 알림이 켜졌어요', { body: '타이머가 끝나면 이렇게 알려드려요', tag: 'desk-clock-test', icon: 'icon-192.png' }); } catch (e) {}
+  }
+};
+
 /* --- 앱이 꺼져도 울리는 타이머 (안드로이드 알람 + 알림) --- */
 function syncNativeAlarm() {
+  syncWebTimer();
   if (!IS_APP || !Android.scheduleTimer) return;
   const t = tools.tm;
   if (t.state === 'run' && prefs.timer.bg && Android.canNotify()) Android.scheduleTimer(t.endAt);
@@ -1777,6 +1824,14 @@ function renderToolOpts() {
       : '앱을 닫아도 시간이 되면 알림으로 울려요';
   }
   document.querySelectorAll('.hide-notifs-t').forEach(b => setToggle(b, !!prefs.hideNotifs));
+  if (!IS_APP && 'Notification' in window) {
+    const perm = Notification.permission;
+    setToggle($('tSys'), prefs.timer.sys && perm === 'granted');
+    $('tSysState').textContent =
+      perm === 'denied' ? '브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 아이콘 → 알림 → 허용으로 바꿔 주세요'
+      : prefs.timer.sys && perm === 'granted' ? '켜짐 · 알림이 안 보이면 윈도우·맥 알림 설정에서 브라우저 알림을 켜 주세요'
+      : '타이머가 끝나면 윈도우·맥 알림으로 알려줘요';
+  }
   setToggle($('tFill'), prefs.timer.fill);
   seg($('tMode'), [['h', '가로'], ['v', '세로'], ['sweep', '시계 방향'], ['circle', '원형']], prefs.timer.mode,
     v => { prefs.timer.mode = v; savePrefs(); renderTools(); renderToolOpts(); });
