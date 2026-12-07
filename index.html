@@ -312,6 +312,46 @@
     font-size: calc(var(--u) * 3); padding: calc(var(--u) * 1.4) calc(var(--u) * 3.6);
   }
 
+  /* 집중 타이머 켜고 끄기 (타이머 화면 왼쪽 위) */
+  .focus-btn {
+    position: absolute; z-index: 2;
+    top: calc(env(safe-area-inset-top) + 14px + var(--u) * 9); left: max(20px, calc(var(--u) * 5));
+    display: flex; align-items: center; gap: calc(var(--u) * 2);
+    background: none; border: 1px solid var(--line); border-radius: 999px; color: inherit; font-family: inherit;
+    font-size: calc(var(--u) * 3); padding: calc(var(--u) * 1.4) calc(var(--u) * 3.2) calc(var(--u) * 1.4) calc(var(--u) * 1.8);
+  }
+  .focus-btn i { width: calc(var(--u) * 7); height: calc(var(--u) * 4); border-radius: 999px; background: var(--line); position: relative; flex: none; }
+  .focus-btn i::after {
+    content: ""; position: absolute; top: calc(var(--u) * .5); left: calc(var(--u) * .5);
+    width: calc(var(--u) * 3); height: calc(var(--u) * 3); border-radius: 50%; background: currentColor; transition: transform .2s;
+  }
+  .focus-btn.on i { background: currentColor; }
+  .focus-btn.on i::after { background: var(--bg); transform: translateX(calc(var(--u) * 3)); }
+  .page-timer.fill .focus-btn.on i::after { background: #000; }
+  body.photo .focus-btn.on i::after { background: #000; }
+
+  /* 스톱워치 구간기록: 기록이 생기면 아래(가로는 오른쪽)로 부드럽게 펼쳐짐 */
+  .laps {
+    width: min(88vw, calc(var(--u) * 80)); max-height: 0; opacity: 0; overflow: hidden;
+    transition: max-height .45s ease, opacity .35s ease;
+    display: flex; flex-direction: column;
+  }
+  .page-sw.has-laps .laps { max-height: 27vh; opacity: 1; }
+  .lap-head, .lap-row {
+    display: grid; grid-template-columns: 1fr 2.6fr 2.6fr; align-items: center;
+    font-variant-numeric: tabular-nums; padding: calc(var(--u) * 1.5) calc(var(--u) * 2);
+  }
+  .lap-head { font-size: calc(var(--u) * 2.6); opacity: .5; border-bottom: 1px solid var(--line); flex: none; }
+  .lap-list { overflow-y: auto; scrollbar-width: none; touch-action: pan-y; min-height: 0; }
+  .lap-list::-webkit-scrollbar { display: none; }
+  .lap-row { font-size: calc(var(--u) * 3.3); border-bottom: 1px solid var(--line); }
+  .lap-head span:not(:first-child), .lap-row span:not(:first-child) { text-align: right; }
+  .lap-row span:last-child { opacity: .6; }
+  @media (orientation: landscape) {
+    .laps { width: calc(var(--u) * 66); }
+    .page-sw.has-laps .laps { max-height: 52vh; }
+  }
+
   /* 타이머 시간 맞추기 (▲▼) */
   .setter { display: flex; align-items: center; font-size: calc(var(--ring) * .16); font-weight: 200; font-variant-numeric: tabular-nums; }
   .setter .col { display: flex; flex-direction: column; align-items: center; }
@@ -357,6 +397,7 @@
   .seg button { background: none !important; color: #8a8a90 !important; padding: 7px 12px !important; border-radius: 8px !important; font-size: 14px !important; }
   .seg button.on { background: #34343c !important; color: #f2f2f2 !important; }
   .opt.col { flex-direction: column; align-items: stretch; }
+  .panel .desc { color: #b4b4ba; font-size: 14px; line-height: 1.55; margin: 0 4px 2px; }
   .auto-now { display: inline-flex; gap: 4px; vertical-align: middle; margin-left: 6px; }
   .auto-now i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #555; display: inline-block; }
 </style>
@@ -378,6 +419,7 @@
   <section class="page page-timer" id="pageTimer" aria-label="타이머">
     <div class="fill-bg" id="fillBg" hidden></div>
     <div class="tool">
+      <button class="focus-btn" id="focusBtn" aria-pressed="false"><i aria-hidden="true"></i>집중 타이머</button>
       <div class="ring-wrap">
         <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="track" id="tTrack" cx="50" cy="50" r="47"/><circle class="arc" id="tArc" cx="50" cy="50" r="47" pathLength="100"/></svg>
         <div class="ring-in">
@@ -442,6 +484,10 @@
       </div>
       <div class="tool-side">
         <div class="ctl"><button id="sReset">초기화</button><button class="main" id="sMain">시작</button></div>
+        <div class="laps" id="laps" aria-live="polite">
+          <div class="lap-head"><span>구간</span><span>스톱워치 시간</span><span>구간 시간</span></div>
+          <div class="lap-list" id="lapList"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -542,41 +588,36 @@
         <h3>원형 시간 바</h3>
         <div class="group">
           <div class="opt"><div class="lbl">한 바퀴<small>원이 한 바퀴 도는 시간</small></div><select id="swLap" aria-label="한 바퀴"></select></div>
-          <div class="opt"><div class="lbl">색 1<small>홀수 바퀴 <span class="auto-now" id="swAuto1"></span></small></div></div>
+          <div class="opt"><div class="lbl">색<small>시간 바 색 <span class="auto-now" id="swAuto1"></span></small></div></div>
           <div class="swatches" id="swC1"></div>
-          <div class="opt"><div class="lbl">색 2<small>짝수 바퀴 <span class="auto-now" id="swAuto2"></span></small></div></div>
-          <div class="swatches" id="swC2"></div>
         </div>
-        <div class="hint">자동: 둘 다 자동이면 흰색과 배경의 보색, 하나만 자동이면 그 색은 배경의 보색</div>
       </div>
 
       <div class="tab" data-tab="timer" hidden>
         <div class="group">
           <div class="opt"><div class="lbl">알림 숨기기<small>위쪽 알림 아이콘을 숨겨요. 설정과 배터리는 그대로 보여요</small></div><button class="toggle hide-notifs-t" aria-label="알림 숨기기"></button></div>
         </div>
-        <h3>원형 시간 바</h3>
+        <h3>기본 타이머</h3>
         <div class="group">
-          <div class="opt"><div class="lbl">한 바퀴<small>원이 한 바퀴 도는 시간</small></div><select id="tLap" aria-label="한 바퀴"></select></div>
-          <div class="opt"><div class="lbl">색 1<small>마지막 바퀴 <span class="auto-now" id="tAuto1"></span></small></div></div>
+          <div class="opt"><div class="lbl">색<small>원형 시간 바 색 · 한 바퀴는 맞춘 전체 시간 <span class="auto-now" id="tAuto1"></span></small></div></div>
           <div class="swatches" id="tC1"></div>
-          <div class="opt"><div class="lbl">색 2<small>그 앞 바퀴 <span class="auto-now" id="tAuto2"></span></small></div></div>
-          <div class="swatches" id="tC2"></div>
         </div>
         <h3>끝났을 때</h3>
         <div class="group">
           <div class="opt"><div class="lbl">알림 소리<small>진동은 항상 함께 울려요</small></div><button class="toggle" id="tSound" aria-label="알림 소리"></button></div>
           <div class="opt app-only"><div class="lbl">앱이 꺼져도 알림<small id="tBgState">앱을 닫아도 시간이 되면 알림으로 울려요</small></div><button class="toggle" id="tBg" aria-label="앱이 꺼져도 알림"></button></div>
         </div>
-        <h3>배경 채우기 테마</h3>
+        <h3>집중 타이머</h3>
+        <p class="desc">시간이 흘러가는 것을 화면 전체로 보여주는 타이머예요. 일에 집중해야 할 때나, 정해 둔 시간 안에 끝내고 싶을 때 쓰기 좋아요.</p>
         <div class="group">
-          <div class="opt"><div class="lbl">배경 채우기<small>배경색 1로 차 있다가 시간이 갈수록 배경색 2로 바뀌어요</small></div><button class="toggle" id="tFill" aria-label="배경 채우기"></button></div>
+          <div class="opt"><div class="lbl">집중 타이머<small>배경색 1로 차 있다가 시간이 갈수록 배경색 2로 바뀌어요. 타이머 화면 왼쪽 위 버튼으로도 켜고 끌 수 있어요</small></div><button class="toggle" id="tFill" aria-label="집중 타이머"></button></div>
           <div class="opt col"><div class="lbl">채우는 방식</div><div class="seg" id="tMode"></div></div>
           <div class="opt"><div class="lbl">배경색 1<small>처음 색 <span class="auto-now" id="tFAuto1"></span></small></div></div>
           <div class="swatches" id="tF1"></div>
           <div class="opt"><div class="lbl">배경색 2<small>바뀌는 색 <span class="auto-now" id="tFAuto2"></span></small></div></div>
           <div class="swatches" id="tF2"></div>
         </div>
-        <div class="hint">자동: 둘 다 자동이면 흰색과 검정, 하나만 자동이면 그 색은 다른 배경색의 보색</div>
+        <div class="hint">하나만 자동으로 선택하시면 보색으로 설정됩니다</div>
       </div>
     </div>
   </div>
@@ -1381,14 +1422,10 @@ if (!IS_APP && navigator.getBattery) {
 const RING_COLORS = ['#ffffff', '#9be7c4', '#a7c7ff', '#ffd27a', '#ffb3c7', '#c9b6ff', '#ff9f7a', '#111111'];
 const FILL_COLORS = ['#ffffff', '#111111', '#f3e9d2', '#1f3a5f', '#2f5d50', '#5a2a3a', '#ffd27a', '#a7c7ff'];
 
-function ringColors(c1, c2) {
-  const surf = surfaceColor();
-  const plain = luminance(surf) > .5 ? '#111111' : '#ffffff';   // 흰색 (밝은 배경에서는 검정)
-  const comp = softComplement(surf);
-  if (c1 === 'auto' && c2 === 'auto') return [plain, comp];
-  if (c1 === 'auto') return [comp, c2];
-  if (c2 === 'auto') return [c1, comp];
-  return [c1, c2];
+// 시간 바 한 가지 색 (자동이면 흰색, 밝은 배경에서는 검정)
+function ringColor(c) {
+  if (c !== 'auto') return c;
+  return luminance(surfaceColor()) > .5 ? '#111111' : '#ffffff';
 }
 function fillColors() {
   const { f1, f2 } = prefs.timer;
@@ -1399,7 +1436,8 @@ function fillColors() {
 }
 // frac: 지금 바퀴에서 채워진 비율, lap: 몇 번째 바퀴(0부터). 바퀴마다 색 1·색 2가 번갈아 덮음
 function drawRing(track, arc, frac, lap, colors) {
-  const cur = colors[lap % 2], prev = lap > 0 ? colors[(lap - 1) % 2] : '';
+  const two = colors.length > 1;   // 한 가지 색이면 바퀴마다 비우고 다시 채움
+  const cur = two ? colors[lap % 2] : colors[0], prev = two && lap > 0 ? colors[(lap - 1) % 2] : '';
   track.style.stroke = prev;
   arc.style.stroke = cur;
   const v = Math.max(0, Math.min(1, frac)) * 100;
@@ -1430,10 +1468,33 @@ function renderSw() {
   setText($('sDigits'), hm ? fmtTime(shown, false) : fmtTime(shown, true, true));
   $('sDigits').classList.toggle('big', hm);
   const L = prefs.sw.lap * 60000, lap = Math.floor(e / L);
-  drawRing($('sTrack'), $('sArc'), (e - lap * L) / L, lap, ringColors(prefs.sw.c1, prefs.sw.c2));
-  $('sSub').textContent = e > 0 ? `${lap + 1}바퀴째 · 한 바퀴 ${prefs.sw.lap}분` : `한 바퀴 ${prefs.sw.lap}분`;
-  $('sMain').textContent = tools.sw.running ? '일시정지' : e > 0 ? '계속' : '시작';
+  drawRing($('sTrack'), $('sArc'), (e - lap * L) / L, lap, [ringColor(prefs.sw.c1)]);
+  setText($('sSub'), e > 0 ? `${lap + 1}바퀴째 · 한 바퀴 ${prefs.sw.lap}분` : `한 바퀴 ${prefs.sw.lap}분`);
+  setText($('sMain'), tools.sw.running ? '일시정지' : e > 0 ? '계속' : '시작');
+  // 왼쪽 버튼: 도는 중에는 구간기록, 멈췄을 때는 초기화
+  setText($('sReset'), tools.sw.running ? '구간기록' : '초기화');
   $('sReset').disabled = e === 0;
+  renderLaps();
+}
+let lapsShown = -1;
+function renderLaps() {
+  const laps = tools.sw.laps || [];
+  if (laps.length === lapsShown) return;
+  lapsShown = laps.length;
+  $('pageSw').classList.toggle('has-laps', laps.length > 0);
+  const list = $('lapList');
+  list.replaceChildren();
+  for (let i = laps.length - 1; i >= 0; i--) {     // 최근 기록이 위로
+    const row = document.createElement('div');
+    row.className = 'lap-row';
+    const n = document.createElement('span'), t = document.createElement('span'), d = document.createElement('span');
+    n.textContent = i + 1;
+    t.textContent = fmtTime(Math.floor(laps[i] / 1000) * 1000, true, true);
+    d.textContent = '+' + fmtTime(Math.floor((laps[i] - (i ? laps[i - 1] : 0)) / 1000) * 1000, true, true);
+    row.append(n, t, d);
+    list.appendChild(row);
+  }
+  list.scrollTop = 0;
 }
 $('sMain').onclick = () => {
   const sw = tools.sw;
@@ -1441,7 +1502,14 @@ $('sMain').onclick = () => {
   else { sw.startAt = Date.now(); sw.running = true; }
   saveTools(); renderSw();
 };
-$('sReset').onclick = () => { tools.sw = { running: false, startAt: 0, acc: 0 }; saveTools(); renderSw(); };
+$('sReset').onclick = () => {
+  if (tools.sw.running) {                     // 구간기록
+    tools.sw.laps = [...(tools.sw.laps || []), swElapsed()];
+  } else {                                    // 초기화
+    tools.sw = { running: false, startAt: 0, acc: 0, laps: [] };
+  }
+  saveTools(); renderSw();
+};
 
 /* --- 타이머 --- */
 function tmLeft() {
@@ -1557,12 +1625,10 @@ function renderTm() {
   $('tReset').hidden = t.state === 'done';
   $('tReset').disabled = idle && t.dur === 0;
 
-  // 원형 시간 바: 남은 시간만큼. 한 바퀴가 전체보다 짧으면 바퀴마다 색이 번갈아
+  // 기본 타이머: 원형 시간 바 한 바퀴 = 맞춘 전체 시간
   const total = Math.max(t.dur, 1);
-  const L = prefs.timer.lap ? prefs.timer.lap * 60000 : total;
   const r = idle ? total : left;
-  const lap = r > 0 ? Math.ceil(r / L) - 1 : 0;
-  drawRing($('tTrack'), $('tArc'), r > 0 ? (r - lap * L) / L : 0, lap, ringColors(prefs.timer.c1, prefs.timer.c2));
+  drawRing($('tTrack'), $('tArc'), r / total, 0, [ringColor(prefs.timer.c1)]);
 
   // 배경 채우기 테마
   const fill = prefs.timer.fill;
@@ -1570,7 +1636,10 @@ function renderTm() {
   $('fillBg').hidden = !fill;
   if (fill) { const [c1, c2] = fillColors(); paintFill(idle ? 0 : 1 - left / total, c1, c2); }
   document.body.classList.toggle('on-fill', fill && page === 0);
+  $('focusBtn').classList.toggle('on', fill);
+  $('focusBtn').setAttribute('aria-pressed', fill);
 }
+$('focusBtn').onclick = () => { prefs.timer.fill = !prefs.timer.fill; savePrefs(); renderTools(); renderToolOpts(); };
 $('tMain').onclick = () => {
   const t = tools.tm;
   unlockAudio();
@@ -1677,10 +1746,7 @@ function autoDots(el, colors) {
 for (let m = 5; m <= 60; m += 5) {
   $('swLap').add(new Option(`${m}분`, m));
 }
-$('tLap').add(new Option('전체 시간', 0));
-for (let m = 5; m <= 60; m += 5) $('tLap').add(new Option(`${m}분`, m));
 $('swLap').onchange = e => { prefs.sw.lap = +e.target.value; savePrefs(); renderTools(); };
-$('tLap').onchange = e => { prefs.timer.lap = +e.target.value; savePrefs(); renderTools(); };
 document.querySelectorAll('.hide-notifs-t').forEach(b => {
   b.onclick = () => { prefs.hideNotifs = !prefs.hideNotifs; savePrefs(); applyLayout(); renderToolOpts(); };
 });
@@ -1692,15 +1758,10 @@ function renderToolOpts() {
   seg($('swFmt'), [['hms', '시:분:초'], ['hm', '시:분']], prefs.sw.fmt, v => { prefs.sw.fmt = v; savePrefs(); renderTools(); renderToolOpts(); });
   $('swLap').value = prefs.sw.lap;
   swatchRow($('swC1'), RING_COLORS, prefs.sw.c1, pick(prefs.sw, 'c1'), true);
-  swatchRow($('swC2'), RING_COLORS, prefs.sw.c2, pick(prefs.sw, 'c2'), true);
-  const swc = ringColors(prefs.sw.c1, prefs.sw.c2);
-  autoDots($('swAuto1'), [swc[0]]); autoDots($('swAuto2'), [swc[1]]);
+  autoDots($('swAuto1'), [ringColor(prefs.sw.c1)]);
 
-  $('tLap').value = prefs.timer.lap;
   swatchRow($('tC1'), RING_COLORS, prefs.timer.c1, pick(prefs.timer, 'c1'), true);
-  swatchRow($('tC2'), RING_COLORS, prefs.timer.c2, pick(prefs.timer, 'c2'), true);
-  const tc = ringColors(prefs.timer.c1, prefs.timer.c2);
-  autoDots($('tAuto1'), [tc[0]]); autoDots($('tAuto2'), [tc[1]]);
+  autoDots($('tAuto1'), [ringColor(prefs.timer.c1)]);
   setToggle($('tSound'), prefs.timer.sound);
   if (IS_APP && Android.canNotify) {
     const on = !!prefs.timer.bg && Android.canNotify();
@@ -1711,7 +1772,7 @@ function renderToolOpts() {
   }
   document.querySelectorAll('.hide-notifs-t').forEach(b => setToggle(b, !!prefs.hideNotifs));
   setToggle($('tFill'), prefs.timer.fill);
-  seg($('tMode'), [['h', '가로'], ['v', '세로'], ['sweep', '시계 방향'], ['circle', '원형 (밖→안)']], prefs.timer.mode,
+  seg($('tMode'), [['h', '가로'], ['v', '세로'], ['sweep', '시계 방향'], ['circle', '원형']], prefs.timer.mode,
     v => { prefs.timer.mode = v; savePrefs(); renderTools(); renderToolOpts(); });
   swatchRow($('tF1'), FILL_COLORS, prefs.timer.f1, pick(prefs.timer, 'f1'), true);
   swatchRow($('tF2'), FILL_COLORS, prefs.timer.f2, pick(prefs.timer, 'f2'), true);
