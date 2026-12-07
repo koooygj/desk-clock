@@ -338,14 +338,14 @@
   }
   .page-sw.has-laps .laps { max-height: 27vh; opacity: 1; }
   .lap-head, .lap-row {
-    display: grid; grid-template-columns: 1fr 2.6fr 2.6fr; align-items: center;
+    display: grid; grid-template-columns: .8fr .8fr 2.4fr 2.4fr; align-items: center;
     font-variant-numeric: tabular-nums; padding: calc(var(--u) * 1.5) calc(var(--u) * 2);
   }
   .lap-head { font-size: calc(var(--u) * 2.6); opacity: .5; border-bottom: 1px solid var(--line); flex: none; }
   .lap-list { overflow-y: auto; scrollbar-width: none; touch-action: pan-y; min-height: 0; }
   .lap-list::-webkit-scrollbar { display: none; }
   .lap-row { font-size: calc(var(--u) * 3.3); border-bottom: 1px solid var(--line); }
-  .lap-head span:not(:first-child), .lap-row span:not(:first-child) { text-align: right; }
+  .lap-head span:nth-child(n+3), .lap-row span:nth-child(n+3) { text-align: right; }
   .lap-row span:last-child { opacity: .6; }
   @media (orientation: landscape) {
     .laps { width: calc(var(--u) * 66); }
@@ -485,7 +485,7 @@
       <div class="tool-side">
         <div class="ctl"><button id="sReset">초기화</button><button class="main" id="sMain">시작</button></div>
         <div class="laps" id="laps" aria-live="polite">
-          <div class="lap-head"><span>구간</span><span>스톱워치 시간</span><span>구간 시간</span></div>
+          <div class="lap-head"><span>구간</span><span>바퀴</span><span>스톱워치 시간</span><span>구간 시간</span></div>
           <div class="lap-list" id="lapList"></div>
         </div>
       </div>
@@ -1484,14 +1484,18 @@ function renderLaps() {
   $('pageSw').classList.toggle('has-laps', laps.length > 0);
   const list = $('lapList');
   list.replaceChildren();
+  // 예전 버전에서 숫자로만 저장된 기록도 읽음
+  const at = x => typeof x === 'number' ? x : x.t;
+  const lapNo = x => typeof x === 'number' ? Math.floor(x / (prefs.sw.lap * 60000)) + 1 : x.lap;
   for (let i = laps.length - 1; i >= 0; i--) {     // 최근 기록이 위로
     const row = document.createElement('div');
     row.className = 'lap-row';
-    const n = document.createElement('span'), t = document.createElement('span'), d = document.createElement('span');
+    const n = document.createElement('span'), lp = document.createElement('span'), t = document.createElement('span'), d = document.createElement('span');
     n.textContent = i + 1;
-    t.textContent = fmtTime(Math.floor(laps[i] / 1000) * 1000, true, true);
-    d.textContent = '+' + fmtTime(Math.floor((laps[i] - (i ? laps[i - 1] : 0)) / 1000) * 1000, true, true);
-    row.append(n, t, d);
+    lp.textContent = lapNo(laps[i]);
+    t.textContent = fmtTime(Math.floor(at(laps[i]) / 1000) * 1000, true, true);
+    d.textContent = '+' + fmtTime(Math.floor((at(laps[i]) - (i ? at(laps[i - 1]) : 0)) / 1000) * 1000, true, true);
+    row.append(n, lp, t, d);
     list.appendChild(row);
   }
   list.scrollTop = 0;
@@ -1504,7 +1508,9 @@ $('sMain').onclick = () => {
 };
 $('sReset').onclick = () => {
   if (tools.sw.running) {                     // 구간기록
-    tools.sw.laps = [...(tools.sw.laps || []), swElapsed()];
+    // 기록 시점의 스톱워치 시간과, 원형 시간 바의 몇 바퀴째인지 함께 저장
+    const e = swElapsed();
+    tools.sw.laps = [...(tools.sw.laps || []), { t: e, lap: Math.floor(e / (prefs.sw.lap * 60000)) + 1 }];
   } else {                                    // 초기화
     tools.sw = { running: false, startAt: 0, acc: 0, laps: [] };
   }
