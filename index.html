@@ -338,14 +338,14 @@
   }
   .page-sw.has-laps .laps { max-height: 27vh; opacity: 1; }
   .lap-head, .lap-row {
-    display: grid; grid-template-columns: .8fr .8fr 2.4fr 2.4fr; align-items: center;
+    display: grid; grid-template-columns: 1fr 1fr 2.2fr 2.2fr; align-items: center;
     font-variant-numeric: tabular-nums; padding: calc(var(--u) * 1.5) calc(var(--u) * 2);
   }
   .lap-head { font-size: calc(var(--u) * 2.6); opacity: .5; border-bottom: 1px solid var(--line); flex: none; }
   .lap-list { overflow-y: auto; scrollbar-width: none; touch-action: pan-y; min-height: 0; }
   .lap-list::-webkit-scrollbar { display: none; }
   .lap-row { font-size: calc(var(--u) * 3.3); border-bottom: 1px solid var(--line); }
-  .lap-head span:nth-child(n+3), .lap-row span:nth-child(n+3) { text-align: right; }
+  .lap-head span, .lap-row span { text-align: center; }   /* 칸마다 가운데 정렬 */
   .lap-row span:last-child { opacity: .6; }
   @media (orientation: landscape) {
     .laps { width: calc(var(--u) * 66); }
