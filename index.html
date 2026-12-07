@@ -647,6 +647,8 @@ const $ = id => document.getElementById(id);
 const DAYS = ['일','월','화','수','목','금','토'];
 const pad = n => String(n).padStart(2, '0');
 const IS_APP = !!window.Android;
+const IS_DESKTOP = !!window.__TAURI__;          // 윈도우 프로그램
+const tauri = IS_DESKTOP ? window.__TAURI__ : null;
 
 /* ---------- 설정 저장 ---------- */
 const PREF_KEY = 'clock_prefs';
@@ -770,7 +772,12 @@ function getPosition() {
     if (!navigator.geolocation) return resolve(coords);
     navigator.geolocation.getCurrentPosition(
       p => { saveCoords({ lat: p.coords.latitude, lon: p.coords.longitude }); resolve(coords); },
-      () => resolve(coords),           // 실패 시 마지막으로 저장된 위치 사용
+      () => {                          // 실패 시 마지막으로 저장된 위치, 그것도 없으면 인터넷 주소로 대략적인 위치
+        if (coords) return resolve(coords);
+        fetch('https://get.geojs.io/v1/ip/geo.json').then(r => r.json())
+          .then(j => { if (j.latitude && j.longitude) saveCoords({ lat: +j.latitude, lon: +j.longitude }); resolve(coords); })
+          .catch(() => resolve(coords));
+      },
       { timeout: 15000, maximumAge: 30 * 60 * 1000 }
     );
   });
@@ -1172,7 +1179,7 @@ function applyNight() {
 $('batt').hidden = !IS_APP;
 document.querySelectorAll('.app-only').forEach(el => el.hidden = !IS_APP);
 // 브라우저(컴퓨터)에서만 보이는 설정. 알림을 지원하지 않는 브라우저면 숨김
-document.querySelectorAll('.web-only').forEach(el => el.hidden = IS_APP || !('Notification' in window));
+document.querySelectorAll('.web-only').forEach(el => el.hidden = IS_APP || IS_DESKTOP || !('Notification' in window));
 
 window.nativeBattery = (level, charging) => {
   $('battPct').textContent = (charging ? '⚡' : '') + level + '%';
@@ -1385,10 +1392,11 @@ document.addEventListener('visibilitychange', () => {
 const FS_IN = 'M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z';
 const FS_OUT = 'M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z';
 function toggleFullscreen() {
+  if (IS_DESKTOP) { tauri.core.invoke('toggle_fullscreen'); return; }   // 프로그램 창 자체를 전체 화면으로
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(() => {});
 }
-if (!IS_APP && document.fullscreenEnabled) {
+if (!IS_APP && (IS_DESKTOP || document.fullscreenEnabled)) {
   $('fsBtn').hidden = false;
   $('fsBtn').onclick = toggleFullscreen;
   $('clock').addEventListener('dblclick', toggleFullscreen);
@@ -1713,7 +1721,18 @@ function showSysNotif() {
     sysNotif.onclick = () => { window.focus(); sysNotif.close(); };
   } catch (e) {}
 }
-function closeSysNotif() { if (sysNotif) { sysNotif.close(); sysNotif = null; } }
+function closeSysNotif() {
+  if (sysNotif) { sysNotif.close(); sysNotif = null; }
+  if (IS_DESKTOP) tauri.core.invoke('cancel_timer');     // 떠 있는 팝업 창 닫기
+}
+if (IS_DESKTOP) {
+  tauri.event.listen('timer-fired', () => renderTools());
+  // 팝업 창에서 "끄기"를 누르면 여기서도 알람을 멈춤
+  tauri.event.listen('alarm-stop', () => {
+    if (tools.tm.state !== 'done') return;
+    stopAlarm(); tools.tm.state = 'idle'; saveTools(); renderTm();
+  });
+}
 
 // 다른 탭을 보고 있으면 브라우저가 페이지 시계를 늦추기 때문에,
 // 끝나는 시각은 따로 도는 작업자(Worker)가 재서 정확히 깨워 줌
@@ -1745,6 +1764,14 @@ $('tSys').onclick = async () => {
 /* --- 앱이 꺼져도 울리는 타이머 (안드로이드 알람 + 알림) --- */
 function syncNativeAlarm() {
   syncWebTimer();
+  // 윈도우 프로그램: 끝나는 시각을 프로그램이 따로 재서 팝업 창 + 윈도우 알림.
+  // 끝난 뒤(done)에는 그대로 두어 팝업이 닫히지 않게 함
+  if (IS_DESKTOP) {
+    const t = tools.tm;
+    if (t.state === 'run') tauri.core.invoke('schedule_timer', { endAt: t.endAt });
+    else if (t.state !== 'done') tauri.core.invoke('cancel_timer');
+    return;
+  }
   if (!IS_APP || !Android.scheduleTimer) return;
   const t = tools.tm;
   if (t.state === 'run' && prefs.timer.bg && Android.canNotify()) Android.scheduleTimer(t.endAt);

@@ -1,0 +1,57 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'icon-192.png', 'desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Copy the clock page into the program
+        shell: bash
+        run: |
+          mkdir -p desktop/dist
+          cp index.html icon-192.png desktop/dist/
+          cp desktop/popup.html desktop/dist/
+
+      - name: Build installer
+        working-directory: desktop
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - name: Rename installer
+        shell: bash
+        run: cp desktop/src-tauri/target/release/bundle/nsis/*.exe DeskClock-setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desk-clock-windows
+          path: DeskClock-setup.exe
+
+      # 안드로이드 APK의 "최신" 링크를 건드리지 않도록 고정 이름의 별도 릴리스에 올림
+      - name: Publish to the "windows" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows
+          name: 탁상시계 윈도우 프로그램
+          body: 윈도우용 탁상시계 설치 파일. 새로 빌드될 때마다 이 파일이 바뀌어요.
+          make_latest: false
+          files: DeskClock-setup.exe

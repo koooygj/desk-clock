@@ -2,3 +2,6 @@ android/app/build/
 android/.gradle/
 android/build/
 android/app/src/main/assets/index.html
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

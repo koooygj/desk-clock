@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타이머</title>
+<style>
+  /* 타이머가 끝났을 때 화면 가운데 맨 위에 뜨는 작은 창 */
+  :root { --bg: #16161a; --fg: #f4f4f6; --sub: #a0a0a8; --btn: #2a2a30; --accent: #f4f4f6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Malgun Gothic", sans-serif; user-select: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 26px 24px 20px; border: 1px solid #34343c; border-radius: 0;
+  }
+  .top { display: flex; align-items: center; gap: 14px; }
+  .bell {
+    width: 46px; height: 46px; border-radius: 50%; background: #2c2c34; flex: none;
+    display: flex; align-items: center; justify-content: center; animation: ring 1s ease-in-out infinite;
+  }
+  .bell svg { width: 26px; height: 26px; fill: var(--fg); }
+  @keyframes ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(0); } }
+  @media (prefers-reduced-motion: reduce) { .bell { animation: none; } }
+  h1 { font-size: 22px; font-weight: 600; }
+  p { font-size: 14px; color: var(--sub); margin-top: 4px; }
+  .btns { display: flex; gap: 10px; }
+  button {
+    flex: 1; border: 0; border-radius: 10px; padding: 12px 0; font: inherit; font-size: 15px;
+    background: var(--btn); color: var(--fg); cursor: pointer;
+  }
+  button.main { background: var(--accent); color: #111; font-weight: 600; }
+  button:focus-visible { outline: 2px solid #7aa7ff; outline-offset: 2px; }
+</style>
+</head>
+<body data-tauri-drag-region>
+  <div class="top" data-tauri-drag-region>
+    <div class="bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/></svg></div>
+    <div data-tauri-drag-region>
+      <h1>타이머가 끝났어요</h1>
+      <p>맞춘 시간이 다 됐어요.</p>
+    </div>
+  </div>
+  <div class="btns">
+    <button id="open">시계 열기</button>
+    <button class="main" id="stop" autofocus>끄기</button>
+  </div>
+<script>
+  const invoke = window.__TAURI__ && window.__TAURI__.core.invoke;
+  document.getElementById('stop').onclick = () => invoke && invoke('stop_alarm');
+  document.getElementById('open').onclick = () => invoke && invoke('show_main');
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter') invoke && invoke('stop_alarm'); });
+</script>
+</body>
+</html>
