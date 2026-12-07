@@ -605,6 +605,8 @@
         <h3>끝났을 때</h3>
         <div class="group">
           <div class="opt"><div class="lbl">알림 소리<small>진동은 항상 함께 울려요</small></div><button class="toggle" id="tSound" aria-label="알림 소리"></button></div>
+          <div class="opt desktop-only"><div class="lbl">팝업 창 띄우기<small>화면 가운데 맨 위에 작은 창으로 알려줘요</small></div><button class="toggle" id="tPopup" aria-label="팝업 창 띄우기"></button></div>
+          <div class="opt desktop-only"><div class="lbl">윈도우 알림 보내기<small>오른쪽 아래 윈도우 알림으로도 알려줘요</small></div><button class="toggle" id="tWinNotif" aria-label="윈도우 알림 보내기"></button></div>
           <div class="opt web-only"><div class="lbl">컴퓨터 알림으로 받기<small id="tSysState">타이머가 끝나면 윈도우·맥 알림으로 알려줘요</small></div><button class="toggle" id="tSys" aria-label="컴퓨터 알림으로 받기"></button></div>
           <div class="opt app-only"><div class="lbl">앱이 꺼져도 알림<small id="tBgState">앱을 닫아도 시간이 되면 알림으로 울려요</small></div><button class="toggle" id="tBg" aria-label="앱이 꺼져도 알림"></button></div>
         </div>
@@ -662,7 +664,7 @@ let prefs = {
   order: ['media', 'calendar', 'weather'],
   apps: [],
   sw: { fmt: 'hms', lap: 60, c1: 'auto', c2: 'auto' },
-  timer: { lap: 0, c1: 'auto', c2: 'auto', sound: true, fill: false, mode: 'h', f1: 'auto', f2: 'auto', last: 300, bg: null, sys: false },
+  timer: { lap: 0, c1: 'auto', c2: 'auto', sound: true, fill: false, mode: 'h', f1: 'auto', f2: 'auto', last: 300, bg: null, sys: false, dPopup: true, dNotif: true },
   hideNotifs: false
 };
 try {
@@ -1180,6 +1182,7 @@ $('batt').hidden = !IS_APP;
 document.querySelectorAll('.app-only').forEach(el => el.hidden = !IS_APP);
 // 브라우저(컴퓨터)에서만 보이는 설정. 알림을 지원하지 않는 브라우저면 숨김
 document.querySelectorAll('.web-only').forEach(el => el.hidden = IS_APP || IS_DESKTOP || !('Notification' in window));
+document.querySelectorAll('.desktop-only').forEach(el => el.hidden = !IS_DESKTOP);   // 윈도우 프로그램에서만
 
 window.nativeBattery = (level, charging) => {
   $('battPct').textContent = (charging ? '⚡' : '') + level + '%';
@@ -1768,7 +1771,7 @@ function syncNativeAlarm() {
   // 끝난 뒤(done)에는 그대로 두어 팝업이 닫히지 않게 함
   if (IS_DESKTOP) {
     const t = tools.tm;
-    if (t.state === 'run') tauri.core.invoke('schedule_timer', { endAt: t.endAt });
+    if (t.state === 'run') tauri.core.invoke('schedule_timer', { endAt: t.endAt, popup: prefs.timer.dPopup, notify: prefs.timer.dNotif });
     else if (t.state !== 'done') tauri.core.invoke('cancel_timer');
     return;
   }
@@ -1830,6 +1833,9 @@ $('swLap').onchange = e => { prefs.sw.lap = +e.target.value; savePrefs(); render
 document.querySelectorAll('.hide-notifs-t').forEach(b => {
   b.onclick = () => { prefs.hideNotifs = !prefs.hideNotifs; savePrefs(); applyLayout(); renderToolOpts(); };
 });
+// 바꾸면 돌고 있는 타이머 예약에도 바로 반영
+$('tPopup').onclick = () => { prefs.timer.dPopup = !prefs.timer.dPopup; savePrefs(); renderToolOpts(); syncNativeAlarm(); };
+$('tWinNotif').onclick = () => { prefs.timer.dNotif = !prefs.timer.dNotif; savePrefs(); renderToolOpts(); syncNativeAlarm(); };
 $('tSound').onclick = () => { prefs.timer.sound = !prefs.timer.sound; savePrefs(); renderToolOpts(); if (prefs.timer.sound) { unlockAudio(); beep(); } };
 $('tFill').onclick = () => { prefs.timer.fill = !prefs.timer.fill; savePrefs(); renderTools(); renderToolOpts(); };
 
@@ -1843,6 +1849,8 @@ function renderToolOpts() {
   swatchRow($('tC1'), RING_COLORS, prefs.timer.c1, pick(prefs.timer, 'c1'), true);
   autoDots($('tAuto1'), [ringColor(prefs.timer.c1)]);
   setToggle($('tSound'), prefs.timer.sound);
+  setToggle($('tPopup'), prefs.timer.dPopup);
+  setToggle($('tWinNotif'), prefs.timer.dNotif);
   if (IS_APP && Android.canNotify) {
     const on = !!prefs.timer.bg && Android.canNotify();
     setToggle($('tBg'), on);

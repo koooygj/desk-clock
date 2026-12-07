@@ -23,9 +23,10 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// end_at(1970년부터의 밀리초)에 타이머가 끝나도록 예약
+/// end_at(1970년부터의 밀리초)에 타이머가 끝나도록 예약.
+/// popup: 팝업 창 띄우기, notify: 윈도우 알림 보내기 (설정에서 켜고 끔)
 #[tauri::command]
-fn schedule_timer(app: AppHandle, state: tauri::State<'_, TimerGen>, end_at: f64) {
+fn schedule_timer(app: AppHandle, state: tauri::State<'_, TimerGen>, end_at: f64, popup: bool, notify: bool) {
     let counter = state.0.clone();
     let gen = counter.fetch_add(1, Ordering::SeqCst) + 1;
     let end = end_at.max(0.0) as u64;
@@ -41,7 +42,7 @@ fn schedule_timer(app: AppHandle, state: tauri::State<'_, TimerGen>, end_at: f64
             std::thread::sleep(Duration::from_millis((end - now).min(500)));
         }
         if counter.load(Ordering::SeqCst) == gen {
-            fire(&app);
+            fire(&app, popup, notify);
         }
     });
 }
@@ -73,16 +74,21 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) {
     let _ = window.set_fullscreen(!on);
 }
 
-fn fire(app: &AppHandle) {
+fn fire(app: &AppHandle, popup: bool, notify: bool) {
+    // 시계 창의 알람 소리는 설정과 상관없이 울림
     let _ = app.emit("timer-fired", ());
-    let _ = app
-        .notification()
-        .builder()
-        .title("타이머")
-        .body("시간이 다 됐어요")
-        .show();
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || show_popup(&handle));
+    if notify {
+        let _ = app
+            .notification()
+            .builder()
+            .title("타이머")
+            .body("시간이 다 됐어요")
+            .show();
+    }
+    if popup {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || show_popup(&handle));
+    }
 }
 
 fn show_popup(app: &AppHandle) {
